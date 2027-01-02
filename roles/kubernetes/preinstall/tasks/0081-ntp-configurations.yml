@@ -39,6 +39,23 @@
   when:
     - ntp_manage_config
 
+- name: Check SUSE chrony configuration files for immediate sync
+  stat:
+    path: "{{ item }}"
+    follow: true
+    get_checksum: false
+    get_mime: false
+    get_attributes: false
+  loop:
+    - /etc/chrony.conf
+    - /usr/etc/chrony.conf
+  register: suse_chrony_configs
+  when:
+    - ntp_force_sync_immediately
+    - ntp_package == "chrony"
+    - not ntp_manage_config
+    - ansible_facts['os_family'] == "Suse"
+
 - name: Stop the NTP Deamon For Sync Immediately   # `ntpd -gq`,`chronyd -q` requires the ntp daemon stop
   service:
     name: "{{ ntp_service_name }}"
@@ -51,12 +68,17 @@
   command: >-
       timeout -k 60s 60s
       {% if ntp_package == "chrony" -%}
-      chronyd -q
+      chronyd -q{{ ' -f /usr/etc/chrony.conf' if use_vendor_chrony_config else '' }}
       {%- else -%}
       ntpd -gq
       {%- endif -%}
   when:
     - ntp_force_sync_immediately
+  vars:
+    use_vendor_chrony_config: >-
+      {{ suse_chrony_configs is not skipped
+         and not (suse_chrony_configs.results[0].stat.isreg | default(false))
+         and (suse_chrony_configs.results[1].stat.isreg | default(false)) }}
 
 - name: Ensure NTP service is started and enabled
   service:
