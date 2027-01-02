@@ -1,19 +1,17 @@
-{% for slice in _etcd_metrics_endpoint_slices if slice.endpoints %}
----
 apiVersion: discovery.k8s.io/v1
 kind: EndpointSlice
 metadata:
-  name: {{ slice.name }}
+  name: etcd-metrics
   namespace: kube-system
   labels:
     k8s-app: etcd
     app.kubernetes.io/managed-by: Kubespray
     kubernetes.io/service-name: etcd-metrics
-addressType: {{ slice.address_type }}
+addressType: {{ 'IPv4' if ipv4_stack else 'IPv6' }}
 endpoints:
-{% for etcd_metrics_address, etcd_host in slice.endpoints %}
+{% for etcd_metrics_address, etcd_host in etcd_metrics_addresses.split(',') | zip(etcd_hosts) %}
   - addresses:
-      - "{{ etcd_metrics_address }}"
+      - "{{ etcd_metrics_address | urlsplit('hostname') }}"
     conditions:
       ready: true
     nodeName: {{ etcd_host }}
@@ -25,4 +23,3 @@ ports:
   - name: http-metrics
     port: {{ etcd_metrics_port }}
     protocol: TCP
-{% endfor %}
